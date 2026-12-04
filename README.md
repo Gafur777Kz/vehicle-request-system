@@ -1,242 +1,114 @@
 # Vehicle Request System
 
-## Product
+Это система заявок на служебные машины. Сотрудник создаёт заявку на поездку, руководитель её согласует, а диспетчер потом назначает машину.
 
-Мы делаем систему заявок на служебные машины. Люди отслеживают заявку на машину (vehicle request).
+Проект на Java 21 и Spring Boot 3.4, база PostgreSQL, миграции через Flyway.
 
-Сотрудник создаёт заявку, руководитель согласует, диспетчер назначает машину.
+## Заявка и её статусы
 
-## Core item
+Главная сущность — заявка на машину (`VehicleRequest`). У неё есть id (UUID), номер для людей вроде `VR-1042` (колонка `business_key`), цель поездки (`purpose`) и статус.
 
-Заявка на машину — `VehicleRequest`.
+Статусы идут так: `DRAFT` → `SUBMITTED` → `APPROVED` → `ASSIGNED` → `COMPLETED`. Из `SUBMITTED` заявку ещё можно отклонить в `REJECTED`.
 
-- `VehicleRequestId` — UUID, колонка `id`
-- номер для человека `VR-1042` — колонка `business_key`
-- `VehicleRequestStatus` — статусы ниже
-- `VehicleRequestPolicy` — какие переходы разрешены
+Какие переходы разрешены, решает `VehicleRequestPolicy`. Например, `DRAFT` → `SUBMITTED` и `SUBMITTED` → `APPROVED` можно. А `DRAFT` → `APPROVED` нельзя, потому что руководитель ещё не видел заявку. `COMPLETED` → `DRAFT` тоже нельзя: поездка уже была, нужно создавать новую заявку. Эти четыре случая проверяет `VehicleRequestPolicyTest`.
 
-Статусы: `DRAFT` → `SUBMITTED` → `APPROVED` → `ASSIGNED` → `COMPLETED`, из `SUBMITTED` можно в `REJECTED`.
+Правила собраны через интерфейс `Rule`. `TransitionRule` проверяет переходы по `VehicleRequestPolicy`, а `ClosedRequestRule` не даёт трогать заявки в `COMPLETED` и `REJECTED`. Оба правила соединяются в `RuleConfig`.
 
-## Status table
+## Пакеты
 
-| Из | В | Результат |
-| --- | --- | --- |
-| `DRAFT` | `SUBMITTED` | разрешено |
-| `SUBMITTED` | `APPROVED` | разрешено |
-| `DRAFT` | `APPROVED` | запрещено |
-| `COMPLETED` | `DRAFT` | запрещено |
+- `domain` — заявка, статусы, правила и ошибки домена. Тут нет ни Spring, ни JPA.
+- `persistence` — JPA-сущность `VehicleRequestEntity` и `VehicleRequestJpa`.
+- `config` — запуск приложения, сервис `VehicleRequestService`, настройки безопасности, пользователи и токены.
+- `handler` — контроллеры, обработка ошибок и `CorrelationFilter`.
+- `client` — HTTP-клиент к сервису диспетчера.
 
-Эти четыре строки проверяются в `VehicleRequestPolicyTest` через `@CsvSource`.
+## База данных
 
-## Forbidden — why
+Таблицы создаёт Flyway, Hibernate их только проверяет (`ddl-auto: validate`).
 
-- `DRAFT` → `APPROVED`: нельзя пропустить отправку на согласование, руководитель не видел заявку.
-- `COMPLETED` → `DRAFT`: поездка уже была, машину вернули. Нужно создать новую заявку.
+Миграция `V1__create_vehicle_request.sql` создаёт таблицу `vehicle_request`. Номер заявки там `UNIQUE`, поэтому две заявки с одним номером сохранить нельзя. На статус стоит `CHECK` с теми же шестью статусами.
 
-## Rules (Lab 2)
+Миграция `V2__create_users.sql` создаёт таблицу `users`. В ней имя пользователя, BCrypt-хеш пароля и роль (`EMPLOYEE` или `MANAGER`). Самих паролей в базе нет, только хеши. Имена и хеши тоже не записаны в SQL: Flyway подставляет их из настроек. Для ноутбука они лежат в `application-dev.yaml`, а на сервере приходят из переменных окружения `CSS_EMPLOYEE_LOGIN`, `CSS_EMPLOYEE_HASH`, `CSS_MANAGER_LOGIN`, `CSS_MANAGER_HASH`. Таблицу пользователей мы добавили по требованию преподавателя.
 
-Интерфейс `Rule`, две реализации:
+`VehicleRequestJpaTest` проверяет откат: если в одной транзакции второй insert падает, не сохраняется ничего. А если вторая заявка с тем же номером приходит отдельно, первая остаётся.
 
-- `TransitionRule` — проверяет таблицу переходов через `VehicleRequestPolicy`
-- `ClosedRequestRule` — из `COMPLETED` и `REJECTED` никуда нельзя
+## REST API
 
-Они соединяются в `RuleConfig` (`@Bean`), `VehicleRequestService` получает `Rule` через конструктор.
+- `POST /api/v1/vehicle-requests` с телом `{"businessKey":"VR-1042","purpose":"Поездка в аэропорт"}` создаёт заявку и отвечает 201. Новая заявка всегда в статусе `DRAFT`.
+- `GET /api/v1/vehicle-requests/{id}` возвращает заявку (200).
+- `POST /api/v1/vehicle-requests/{id}/submit` отправляет заявку на согласование: `DRAFT` → `SUBMITTED`.
+- `POST /api/v1/vehicle-requests/{id}/approve` согласует заявку: `SUBMITTED` → `APPROVED`. Это может только руководитель.
+- `GET /api/me` показывает, кто вошёл и с какой ролью.
 
-## Packages
+Если в теле пустое поле или цель длиннее 120 символов, будет 400. Если в адресе не UUID, тоже 400. Если заявки нет — 404. Если такой номер уже есть или переход запрещён — 409.
 
-```
-  dto            client                 handler          config
-  (JSON later)   HttpNotificationClient Controller       Application, RuleConfig
-                 DownstreamClientConfig ApiErrorHandler  SecurityConfig, UsersConfig
-                 DownstreamProperties   CorrelationFilter
-                                                      VehicleRequestService (@Transactional)
-       \              \                  /                  |               \
-        \              \                /              injects Rule      persistence
-                          domain                                         VehicleRequestEntity (@Entity)
-     VehicleRequestId  VehicleRequestStatus  VehicleRequestPolicy        VehicleRequestJpa (EntityManager)
-     Rule  TransitionRule  ClosedRequestRule
-     NotificationPort  DuplicateVehicleRequest
-     DownstreamUnavailable  DownstreamRejected
-              (no Spring, no JPA)
-```
+Любая ошибка выглядит одинаково: `{"code": "...", "message": "...", "correlationId": "..."}`.
 
-## Database (Lab 3)
+Swagger открывается по адресу `http://localhost:8080/swagger-ui.html`.
 
-Таблица создаётся миграцией Flyway `src/main/resources/db/migration/V1__create_vehicle_request.sql`.
-Hibernate таблицы не создаёт, только проверяет (`ddl-auto: validate`).
+## Безопасность
 
-- `id uuid PRIMARY KEY` — суррогатный ключ
-- `business_key text NOT NULL UNIQUE` — номер заявки
-- `status text NOT NULL` + `CHECK` с теми же шестью статусами
-- `purpose text NOT NULL` — цель поездки
-- `created_at timestamptz DEFAULT now()`
+Вход: `POST /api/v1/auth/login` с телом `{"username":"employee","password":"employee-dev"}`. В ответ приходит JWT-токен, он живёт 15 минут. Дальше каждый запрос отправляется с заголовком `Authorization: Bearer <токен>`.
 
-Тесты (`VehicleRequestJpaTest`):
+Есть две роли. Сотрудник (`EMPLOYEE`) может создавать, читать и отправлять заявки. Руководитель (`MANAGER`) может всё то же и ещё согласовывать.
 
-- `secondStatementRollsBack` — `insertTwice`, одна транзакция, второй insert падает → откат, count = **0**
-- `secondRequestKeepsTheFirst` — второй `register` с тем же номером → `DuplicateVehicleRequest`, первая заявка остаётся, count = **1**
+Учебные пользователи на ноутбуке: `employee` с паролем `employee-dev` и `manager` с паролем `manager-dev`.
 
-`DuplicateVehicleRequest` — unchecked, лежит в `domain`. Ловим `DataIntegrityViolationException` после `flush()` в сервисе.
+Без токена запрос получает 401. Если сотрудник пытается согласовать заявку, будет 403, и статус заявки не меняется. Неизвестный пользователь и неверный пароль дают один и тот же ответ, 401 `bad username or password`, чтобы нельзя было подбирать логины.
 
-Откат руками в psql: `docs/rollback-demo.sql`.
+Без токена открыты только вход, страница `/`, Swagger и `/actuator/health` с `/actuator/info`. Всё остальное закрыто.
 
-## REST API (Lab 4)
+Правило для approve стоит выше общего правила для `/api/v1/**`, иначе сотрудник смог бы согласовать заявку. На методе `approve` в сервисе ещё стоит `@PreAuthorize`, это второй замок.
 
-| Запрос | Ответ |
-| --- | --- |
-| `POST /api/v1/vehicle-requests` `{"businessKey":"VR-1042","purpose":"Поездка в аэропорт"}` | **201**, `Location: .../api/v1/vehicle-requests/{uuid}`, статус `DRAFT` |
-| `GET /api/v1/vehicle-requests/{uuid}` | **200**, заявка |
-| пустой `purpose` / `businessKey`, `purpose` > 120 | **400** `VALIDATION`, в тексте имя поля |
-| `GET /api/v1/vehicle-requests/VR-1042` (номер вместо UUID) | **400** `VALIDATION`, `id must be a UUID` |
-| UUID нормальный, но заявки нет | **404** `NOT_FOUND` |
-| тот же `businessKey` второй раз | **409** `DUPLICATE`, в базе так и остаётся 1 строка |
+Токен подписывается секретом по алгоритму HS256. На ноутбуке секрет лежит в `application-dev.yaml`, на сервере берётся из переменной `CSS_JWT_SECRET`. Если секрет короче 32 символов, приложение не запустится. Кто выдал токен и сколько он живёт, задано в `application.yaml`.
 
-`purpose` — это поле `title` из задания (цель поездки, до 120 символов).
+На странице `http://localhost:8080/` можно войти, создать заявку, отправить её и согласовать. Токен там хранится только в переменной JavaScript.
 
-Любая ошибка — только `{"code","message","correlationId"}`. Если клиент прислал `X-Correlation-Id`, он возвращается в ответе.
+## Настройки
 
-Кто за что отвечает:
+`application.yaml` — общие настройки для всех запусков, паролей там нет. `application-dev.yaml` — для ноутбука и GitHub Actions, включается по умолчанию. `application-prod.yaml` — для сервера, там все значения берутся из переменных окружения и значений по умолчанию нет.
 
-- `domain` — `VehicleRequest`, `VehicleRequestNotFound`, `DuplicateVehicleRequest`. Без Spring и без `jakarta.validation`.
-- `handler` — `VehicleRequestController` (выбирает 201), `CreateVehicleRequest` (`@NotBlank`, `@Size`), `VehicleRequestResponse`, `ApiError`, `ApiErrorHandler` (исключение → 400/404/409/415/500).
-- `persistence` — `VehicleRequestEntity`, в JSON никогда не попадает.
+В Java-коде нет ни паролей, ни секретов, ни адресов.
 
-Swagger: `http://localhost:8080/swagger-ui.html`, спецификация `/v3/api-docs`.
+Наружу открыты только `/actuator/health` и `/actuator/info`. Адреса `/actuator/env`, `/actuator/metrics` и `/actuator/heapdump` отвечают 404.
 
-## Config (Lab 4, неделя 10)
+## Downstream: уведомление диспетчеру
 
-- `application.yaml` — общее: `ddl-auto: validate`, Flyway, стектрейсы выключены, наружу только `health` и `info`. Паролей нет.
-- `application-dev.yaml` — localhost `css`/`css`, `app.downstream.base-url` = порт 9090, `timeout: 2s`, хеши учебных пользователей. Включается по умолчанию.
-- `application-prod.yaml` — `CSS_DB_URL`, `CSS_DB_USER`, `CSS_DB_PASSWORD`, `CSS_JWT_SECRET`, `APP_DOWNSTREAM_BASEURL`, `CSS_EMPLOYEE_LOGIN`, `CSS_EMPLOYEE_HASH`, `CSS_MANAGER_LOGIN`, `CSS_MANAGER_HASH` из окружения, запуск с `SPRING_PROFILES_ACTIVE=prod`. Значений по умолчанию нет: без переменной приложение не стартует.
-- `DownstreamProperties` (`@ConfigurationProperties("app.downstream")`) — адрес сервиса диспетчера и timeout.
+Когда руководитель согласовал заявку, мы сообщаем сервису диспетчера, что можно назначать машину. Для этого делаем `POST /notifications` на адрес из `app.downstream.base-url`. В теле только id заявки и статусы: `{"requestId":"...","from":"SUBMITTED","to":"APPROVED"}`.
 
-В Java-коде нет ни паролей, ни секретов, ни адресов: всё читается из yaml или переменных окружения.
+Это побочное действие после commit, а не обязательная проверка. Согласует руководитель, диспетчер об этом только узнаёт. Поэтому **если диспетчер не ответил вовремя, согласование не отменяется: заявка остаётся `APPROVED`, а клиент получает 200**. То же самое, если диспетчер ответил ошибкой 4xx или 5xx. В лог пишется одна строка `dispatcher not notified` с correlationId. Ошибки 503 и 422 у approve не бывает.
 
-`GET /actuator/health` → 200 `UP`, `GET /actuator/info` → 200. `/actuator/env`, `/actuator/metrics`, `/actuator/heapdump` → **404**: они не выставлены наружу (`exposure.include: health,info`).
+Уведомление уходит только после того, как статус `APPROVED` сохранён в базе. Если согласовать заявку второй раз, мы вернём 200 и диспетчеру второй раз писать не будем.
 
-Тесты:
+Клиент `RestClient` собирается из `DownstreamProperties`. Время ожидания на подключение и на ответ берётся из `app.downstream.timeout`, на ноутбуке это 2 секунды. Таймаут, отказ соединения, 429 и 5xx превращаются в `DownstreamUnavailable`, остальные 4xx — в `DownstreamRejected`. Оба исключения лежат в `domain`. POST делается один раз, без повторов. Чтения у соседа у нас нет, поэтому повторять нечего.
 
-- `VehicleRequestControllerTest` (`@WebMvcTest`, сервис замокан, без базы) — 201, 400, 404, 409, UUID в пути, `X-Correlation-Id`.
-- `PlatformTest` (`@SpringBootTest`, профиль `dev`) — значения из yaml, health 200, env 404, второй POST → 409 и count = 1.
+## Correlation id
 
-## Security (Lab 5)
+`CorrelationFilter` стоит самым первым, раньше Spring Security. Он берёт `X-Correlation-Id` от клиента, а если заголовка нет, он длиннее 64 символов или с пробелом — создаёт новый UUID. Этот же id попадает в заголовок ответа, в тело ошибки (в том числе у 401 и 403), в запрос к диспетчеру и в строку лога. Для ручных проверок мы используем префикс `vrs-`, например `vrs-4421`.
 
-Две роли:
+Мы отдаём два сигнала: логи и метрики. В каждой строке лога есть `correlationId=...`, а цели поездки, паролей и токенов там нет. Метрики считает сам Spring Boot по вызовам `RestClient`, но наружу `/actuator/metrics` не открыт.
 
-- `EMPLOYEE` - сотрудник: создаёт, читает и отправляет заявку на согласование
-- `MANAGER` - руководитель: всё то же + **согласует** заявку (закрытое действие)
+## Тесты
 
-### Rules table
+`HttpNotificationClientTest` поднимает настоящий маленький HTTP-сервер на `127.0.0.1`, без Spring и без базы. Сервер думает 1 секунду, а клиент ждёт только 200 мс и получает `DownstreamUnavailable`. Ответы 503 и 429 тоже дают `DownstreamUnavailable`, 400 даёт `DownstreamRejected`, и каждый раз уходит ровно один POST. Ещё тест проверяет, что correlationId доходит до диспетчера. Значение 200 мс есть только в тесте, в `application-dev.yaml` по-прежнему 2 секунды.
 
-| Action | EMPLOYEE | MANAGER | No token |
-| --- | --- | --- | --- |
-| `POST /api/v1/auth/login` | anyone | anyone | allowed |
-| Create and read: `POST /api/v1/vehicle-requests`, `GET /api/v1/vehicle-requests/{id}` | yes | yes | 401 |
-| Submit: `POST /api/v1/vehicle-requests/{id}/submit` (DRAFT -> SUBMITTED) | yes | yes | 401 |
-| **Approve: `POST /api/v1/vehicle-requests/{id}/approve` (SUBMITTED -> APPROVED)** | **403** | yes | 401 |
-| `GET /api/me` | yes | yes | 401 |
-| `GET /actuator/health` | anyone | anyone | allowed |
-| Auth page `/`, `/index.html`, `/style.css`, `/app.js` | anyone | anyone | allowed |
-| Swagger `/swagger-ui.html`, `/swagger-ui/**`, `/v3/api-docs/**` | anyone | anyone | allowed |
-| `GET /actuator/info` | anyone | anyone | allowed |
-| Other actuator (`env`, `metrics`, `heapdump`) | 404 | 404 | 404 |
-| Anything else | 403 | 403 | 401 |
+`ApproveNotificationTest` работает с настоящей базой, а диспетчер там подменён. Если диспетчер упал или отказал, заявка всё равно `APPROVED`, а повторный approve его не вызывает. Если переход запрещён, уведомления нет.
 
-Правила в `SecurityConfig` идут в том же порядке. Approve стоит **выше** `/api/v1/**`, иначе сотрудник получил бы 200.
-На методе `approve` в сервисе ещё стоит `@PreAuthorize("hasRole('MANAGER')")` - второй замок.
+`CorrelationFilterTest` проверяет, что наш id возвращается, плохой id заменяется одним UUID, а 401 и 403 используют тот же id.
 
-### Login and token
+`SecurityRulesTest` и `VehicleRequestControllerTest` проверяют правила доступа и ответы 201, 400, 401, 403, 404 и 409. `PlatformTest` поднимает всё приложение с настоящей базой и настоящим логином.
 
-- `POST /api/v1/auth/login` `{"username":"employee","password":"employee-dev"}` -> `200` `{"accessToken":"eyJ...","tokenType":"Bearer","expiresIn":900}`
-- Токен HS256, `iss` = `vehicle-request-system`, живёт 15 минут (`app.jwt.issuer` и `app.jwt.lifetime` в `application.yaml`), в claim `roles` роль без `ROLE_` (`["EMPLOYEE"]`)
-- Дальше каждый запрос с заголовком `Authorization: Bearer <token>`
-- Неизвестный пользователь и неверный пароль - одинаково: `401 UNAUTHENTICATED`, `bad username or password`
+Запуск всех тестов: `mvn -q verify`.
 
-### Users table (Flyway V2)
+## Docker
 
-Пользователи хранятся в PostgreSQL, таблица `users` (`V2__create_users.sql`):
-
-- `username text PRIMARY KEY`
-- `password_hash text NOT NULL` — только BCrypt-хеш `{bcrypt}$2a$10$...`, самого пароля нет нигде
-- `role text NOT NULL` + `CHECK (role IN ('EMPLOYEE', 'MANAGER'))`
-
-Имена и хеши в SQL не записаны: Flyway подставляет их из настроек (`spring.flyway.placeholders`).
-В `dev` они в `application-dev.yaml`, в `prod` — в переменных `CSS_EMPLOYEE_LOGIN`, `CSS_EMPLOYEE_HASH`, `CSS_MANAGER_LOGIN`, `CSS_MANAGER_HASH`.
-Логин читает таблицу через `JdbcUserDetailsManager` (`UsersConfig`). Таблицу добавили по требованию преподавателя.
-
-Учебные пользователи (`dev`):
-
-| Username | Password | Role |
-| --- | --- | --- |
-| `employee` | `employee-dev` | EMPLOYEE |
-| `manager` | `manager-dev` | MANAGER |
-
-### Errors
-
-| Situation | Status | code | message |
-| --- | --- | --- | --- |
-| Нет токена / токен испорчен / чужая подпись / истёк / чужой `iss` | 401 | `UNAUTHENTICATED` | `valid token required` |
-| Неверный логин или пароль | 401 | `UNAUTHENTICATED` | `bad username or password` |
-| Роль не подходит (EMPLOYEE на approve) | 403 | `FORBIDDEN` | `not allowed for your role` |
-| Правило статусов запрещает переход (approve у DRAFT) | 409 | `TRANSITION_NOT_ALLOWED` | `cannot move from DRAFT to APPROVED` |
-
-Тело как в Lab 4: `code`, `message`, `correlationId`.
-
-### Secret
-
-- `application-dev.yaml`: `app.jwt.secret` - учебное значение, 42 символа
-- `application-prod.yaml`: `app.jwt.secret: ${CSS_JWT_SECRET}`, значения по умолчанию нет
-- `application.yaml`: секрета нет. Секрет короче 32 символов - приложение не стартует
-
-### Auth page
-
-`http://localhost:8080/` - наша страница (`src/main/resources/static/`), не форма Spring.
-Вход, имя и роль из `/api/me`, создать / прочитать / отправить заявку, approve (EMPLOYEE -> 403, MANAGER -> APPROVED), выход.
-Токен хранится только в переменной JavaScript.
-
-## Downstream (Lab 6)
-
-После согласования заявки мы сообщаем сервису диспетчера, что машину можно назначать:
-`POST {app.downstream.base-url}/notifications` с телом `{"requestId":"<uuid>","from":"SUBMITTED","to":"APPROVED"}`.
-
-**Это побочное действие после commit, а не обязательная проверка.** Согласование решает руководитель,
-диспетчер только узнаёт о нём. Поэтому **timeout согласование не отменяет: заявка остаётся `APPROVED`, клиент получает 200**.
-
-| | Наш выбор: side effect after commit |
-| --- | --- |
-| Когда | после того как строка `APPROVED` закоммичена |
-| Timeout или 5xx / 429 | **200**, строка остаётся `APPROVED` |
-| 4xx от диспетчера | **200**, строка остаётся `APPROVED` |
-| Что пишем в лог | `correlationId` и что диспетчер не получил уведомление (`dispatcher not notified`) |
-| Второй approve | заявка уже `APPROVED` → 200, диспетчеру второй раз не пишем |
-
-- `RestClient` строится из `DownstreamProperties`: connect timeout и read timeout = `app.downstream.timeout` (`2s` в dev).
-- Timeout, отказ соединения, 429, 5xx → `DownstreamUnavailable`. Другие 4xx → `DownstreamRejected`. Оба в `domain`, без Spring.
-- POST делается **один раз**, повторов нет. Чтения у соседа у нас нет — no read to retry.
-- 503 `DOWNSTREAM` и 422 `DOWNSTREAM_REJECTED` к `approve` не относятся: вызов не обязательный, ответ всегда статус из Lab 5.
-
-### Correlation id
-
-`CorrelationFilter` стоит первым (`HIGHEST_PRECEDENCE`, раньше Spring Security) и выбирает один id на запрос:
-`X-Correlation-Id` клиента, а если он пустой, длиннее 64 символов или с пробелом — новый UUID.
-
-Один и тот же id: заголовок ответа, `correlationId` в теле 400/401/403/404/409, заголовок исходящего POST, строка лога `correlationId=...`.
-Префикс продукта для ручных проверок: `vrs-`, например `vrs-4421`.
-
-### Signals
-
-- **Logs** — шаблон `%5p correlationId=%X{correlationId:-}`. В строках только id заявки, статусы и имя пользователя: без цели поездки, пароля и токена.
-- **Metrics** — внутри приложения: `RestClient.Builder` от Spring Boot считает вызовы соседа (Micrometer). Наружу `/actuator/metrics` не открыт (404).
-
-## Docker (Lab 6)
-
-Образ: JRE и один jar, пользователь `app` (не root), секретов в образе нет. База — PostgreSQL на ноутбуке.
+Образ собирается в два шага. Сначала Maven собирает jar, а в итоговом образе остаются только Java и этот jar. Приложение запускается от пользователя `app`, не от root. Паролей и секретов в образе нет. База в образ не входит, это PostgreSQL на ноутбуке.
 
 ```
 docker build -t vehicle-request-system:local .
 ```
 
-PowerShell (хеши в одинарных кавычках, иначе PowerShell съест `$`):
+Запуск в PowerShell. Хеши стоят в одинарных кавычках, иначе PowerShell испортит знак `$`:
 
 ```
 docker run --rm -p 8080:8080 `
@@ -253,65 +125,40 @@ docker run --rm -p 8080:8080 `
   vehicle-request-system:local
 ```
 
-Здесь учебные значения с ноутбука. Настоящий prod-секрет в этот файл не пишется.
+Здесь учебные значения с ноутбука, настоящего секрета в этом файле нет.
 
-Проверка (на том же ноутбуке):
+После запуска `http://localhost:8080/actuator/health` отвечает 200 `{"status":"UP"}`, а `http://localhost:8080/actuator/env` отвечает 404.
 
-```
-GET http://localhost:8080/actuator/health   -> 200 {"status":"UP"}
-GET http://localhost:8080/actuator/env      -> 404
-GET http://localhost:8080/actuator/heapdump -> 404
-```
+## GitHub Actions
 
-## CI (Lab 6)
+Файл `.github/workflows/ci.yml` на каждый push и pull request поднимает PostgreSQL 16 и запускает `mvn -B -ntp verify`. Деплоя нет, образ никуда не загружается, публичного адреса нет.
 
-`.github/workflows/ci.yml`: на каждый push и pull request `mvn -B -ntp verify` против `postgres:16`, Temurin 21, профиль `dev`. Деплоя нет.
+Зелёный запуск: (ссылка появится после первого зелёного запуска)
 
-Зелёный запуск: _ссылка на зелёный run из вкладки Actions_
+## Заморозка
 
-Публичного адреса нет: образ никуда не загружается.
+После того как контейнер на ноутбуке отвечает health 200, а Actions зелёный, проект заморожен. До защиты делаем только исправления ошибок. Что вошло в проект, написано в `CHANGELOG.md`.
 
-## Tests (Lab 6)
+## Как запустить на ноутбуке
 
-- `HttpNotificationClientTest` — настоящий сокет (JDK `HttpServer` на `127.0.0.1`), без Spring и без базы:
-  диспетчер спит 1 секунду, клиент с timeout 200ms → `DownstreamUnavailable` быстрее секунды;
-  503 и 429 → `DownstreamUnavailable`, 400 → `DownstreamRejected`, во всех случаях ровно **1** POST;
-  `X-Correlation-Id` из MDC уходит соседу.
-- `ApproveNotificationTest` — настоящий PostgreSQL, `NotificationPort` замокан: диспетчер упал (503) или отказал (400) →
-  approve возвращает `APPROVED`, в базе `APPROVED`, повторный approve диспетчера не вызывает; запрещённый approve → уведомления нет.
-- `CorrelationFilterTest` (`@WebMvcTest` + `CorrelationFilter` + `SecurityConfig`) — `vrs-4421` возвращается как есть;
-  без заголовка, 65 символов или с пробелом → один UUID и в заголовке, и в теле; 401 и 403 берут тот же id.
-- `PlatformTest` — `info` 200, `env`, `metrics`, `heapdump` 404; в таблице `users` два пользователя и только BCrypt-хеши.
-
-`application-dev.yaml` по-прежнему `timeout: 2s`, значение 200ms есть только в тесте.
-
-## Freeze
-
-После локального health 200 и зелёного Actions — только исправления ошибок до защиты. Список в `CHANGELOG.md`.
-
-## Run
-
-Нужен PostgreSQL на `localhost:5432`, база `css`, пользователь `css` / `css` (учебный дефолт).
+Нужен PostgreSQL на `localhost:5432`: база `css`, пользователь `css`, пароль `css`. Можно поднять его в Docker:
 
 ```
 docker run -d --name css-pg -p 5432:5432 -e POSTGRES_USER=css -e POSTGRES_PASSWORD=css -e POSTGRES_DB=css postgres:16
 ```
 
-Если в базе уже есть таблица от старого JDBC-варианта, Flyway откажется запускать V1. Пересоздать базу (подключиться к `postgres`, не к `css`):
-
-```
-DROP DATABASE IF EXISTS css WITH (FORCE);
-CREATE DATABASE css OWNER css;
-```
+Потом:
 
 ```
 mvn -q verify
 mvn spring-boot:run
 ```
 
-Проверка руками:
+Если Flyway ругается на старую таблицу, базу можно пересоздать (подключившись к базе `postgres`, а не `css`):
 
 ```
-curl -i -X POST localhost:8080/api/v1/vehicle-requests -H "Content-Type: application/json" -d "{\"businessKey\":\"VR-1042\",\"purpose\":\"Поездка в аэропорт\"}"
-curl -i localhost:8080/actuator/health
+DROP DATABASE IF EXISTS css WITH (FORCE);
+CREATE DATABASE css OWNER css;
 ```
+
+Откат транзакции руками в psql показан в `docs/rollback-demo.sql`.

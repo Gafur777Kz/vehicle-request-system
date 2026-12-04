@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // фильтры включены, сервис замокан, базы нет
 @WebMvcTest(controllers = {VehicleRequestController.class, MeController.class})
 @ContextConfiguration(classes = Application.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, CorrelationFilter.class})
 class SecurityRulesTest {
 
     private static final String URL = "/api/v1/vehicle-requests/";
@@ -126,7 +126,7 @@ class SecurityRulesTest {
     // всё, чего нет в таблице, закрыто даже с токеном (denyAll)
     @Test
     void anythingElseIsForbidden() throws Exception {
-        mvc.perform(get("/actuator/env").with(manager()))
+        mvc.perform(get("/internal/report").with(manager()))
                 .andExpect(status().isForbidden());
     }
 }
