@@ -133,7 +133,7 @@ docker run --rm -p 8080:8080 `
 
 Файл `.github/workflows/ci.yml` на каждый push и pull request поднимает PostgreSQL 16 и запускает `mvn -B -ntp verify`. Деплоя нет, образ никуда не загружается, публичного адреса нет.
 
-Зелёный запуск: (ссылка появится после первого зелёного запуска)
+Зелёный запуск: https://github.com/Gafur777Kz/vehicle-request-system/actions/runs/47381238297
 
 ## Заморозка
 
