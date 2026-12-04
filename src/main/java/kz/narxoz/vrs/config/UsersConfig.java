@@ -2,40 +2,35 @@ package kz.narxoz.vrs.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.provisioning.JdbcUserDetailsManager;
 
-// пользователи и проверка пароля для логина
+import javax.sql.DataSource;
+
+// пользователи берутся из таблицы users (Flyway V2), в коде ни имён, ни паролей нет
 @Configuration
 public class UsersConfig {
 
-    // BCrypt: в памяти хранится хеш вида {bcrypt}$2a$10$..., а не сам пароль
+    // BCrypt: в базе лежит хеш вида {bcrypt}$2a$10$..., а не сам пароль
     @Bean
     public PasswordEncoder passwordEncoder() {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
     }
 
-    // два учебных пользователя, есть только на профиле dev (ноутбук)
+    // ищет пользователя в PostgreSQL. Роль в таблице без ROLE_, Spring нужна с ROLE_
     @Bean
-    @Profile("dev")
-    public UserDetailsService devUsers(PasswordEncoder encoder) {
-        UserDetails employee = User.withUsername("employee")
-                .password(encoder.encode("employee-dev"))
-                .roles("EMPLOYEE")
-                .build();
-        UserDetails manager = User.withUsername("manager")
-                .password(encoder.encode("manager-dev"))
-                .roles("MANAGER")
-                .build();
-        return new InMemoryUserDetailsManager(employee, manager);
+    public UserDetailsService users(DataSource dataSource) {
+        JdbcUserDetailsManager users = new JdbcUserDetailsManager(dataSource);
+        users.setUsersByUsernameQuery(
+                "select username, password_hash, true from users where username = ?");
+        users.setAuthoritiesByUsernameQuery(
+                "select username, 'ROLE_' || role from users where username = ?");
+        return users;
     }
 
     // "найди пользователя и сравни хеш пароля" - его вызывает AuthController

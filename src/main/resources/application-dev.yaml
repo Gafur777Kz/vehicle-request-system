@@ -1,4 +1,4 @@
-# ноутбук: локальный PostgreSQL, учебный пароль css/css
+# ноутбук и GitHub Actions: локальный PostgreSQL, учебный пароль css/css
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/css
@@ -6,9 +6,17 @@ spring:
     password: css
   jpa:
     show-sql: true
+  # учебные пользователи для таблицы users (V2). Здесь только BCrypt-хеши, самих паролей нет
+  # employee / employee-dev, manager / manager-dev
+  flyway:
+    placeholders:
+      employeelogin: employee
+      employeehash: "{bcrypt}$2a$10$x/Iq8p/J0wRZcWc.1lpvUer8ZDr1hB21zZoHSCHfi8HcljLzMFbIu"
+      managerlogin: manager
+      managerhash: "{bcrypt}$2a$10$RLeVBN//CT0GKeXXVhzQbOKV4JYJHesjnJ4uS7oo/L5q7t/tnzz7u"
 
 app:
-  # сосед, которому будем звонить в Lab 6. Сейчас только читаем значение
+  # сервис диспетчера, ему уходит уведомление после согласования
   downstream:
     base-url: http://localhost:9090
     timeout: 2s

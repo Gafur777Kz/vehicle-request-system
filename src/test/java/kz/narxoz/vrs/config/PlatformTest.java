@@ -21,8 +21,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// всё приложение на профиле dev с настоящим PostgreSQL и настоящим логином
-// сеть на 9090 не трогаем
+// всё приложение на профиле dev с настоящим PostgreSQL и настоящим логином (пользователи из таблицы users)
+// на 9090 никого нет: approve всё равно 200, уведомление диспетчеру просто не доходит
 @SpringBootTest(classes = Application.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
@@ -66,11 +66,23 @@ class PlatformTest {
                 .andExpect(jsonPath("$.status").value("UP"));
     }
 
-    // env и heapdump по-прежнему закрыты: без токена 401
+    // наружу только health и info, остальные actuator-адреса не существуют -> 404
     @Test
-    void envAndHeapdumpAreClosed() throws Exception {
-        mvc.perform(get("/actuator/env")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/actuator/heapdump")).andExpect(status().isUnauthorized());
+    void onlyHealthAndInfoAreExposed() throws Exception {
+        mvc.perform(get("/actuator/info")).andExpect(status().isOk());
+        mvc.perform(get("/actuator/env")).andExpect(status().isNotFound());
+        mvc.perform(get("/actuator/metrics")).andExpect(status().isNotFound());
+        mvc.perform(get("/actuator/heapdump")).andExpect(status().isNotFound());
+    }
+
+    // пользователи в таблице users (Flyway V2): два, и пароль только BCrypt-хешем
+    @Test
+    void usersTableKeepsOnlyHashes() {
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM users", Integer.class));
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT count(*) FROM users WHERE password_hash NOT LIKE '{bcrypt}%'", Integer.class));
+        assertEquals("MANAGER", jdbc.queryForObject(
+                "SELECT role FROM users WHERE username = 'manager'", String.class));
     }
 
     // неизвестный пользователь и неверный пароль - один и тот же 401

@@ -15,8 +15,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 // без базы и без Spring, исходящий порт замокан
+// с Lab 6 move только проверяет правила, уведомление уходит после commit (ApproveNotificationTest)
 class VehicleRequestServiceTest {
 
     private NotificationPort notifications;
@@ -29,11 +31,11 @@ class VehicleRequestServiceTest {
     }
 
     @Test
-    void allowedMoveSendsNotification() {
+    void allowedMoveDoesNotNotifyBeforeCommit() {
         VehicleRequestId id = VehicleRequestId.newId();
 
         assertEquals(SUBMITTED, service.move(id, DRAFT, SUBMITTED));
-        verify(notifications).statusChanged(id, DRAFT, SUBMITTED);
+        verifyNoInteractions(notifications);
     }
 
     @Test

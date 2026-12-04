@@ -32,7 +32,8 @@ class TokenServiceTest {
     }
 
     private static String managerToken() {
-        TokenService tokens = new TokenService(new NimbusJwtEncoder(new ImmutableSecret<>(KEY)));
+        TokenService tokens = new TokenService(new NimbusJwtEncoder(new ImmutableSecret<>(KEY)),
+                "vehicle-request-system", Duration.ofMinutes(15));
         return tokens.issue(UsernamePasswordAuthenticationToken.authenticated(
                 "manager", null, List.of(new SimpleGrantedAuthority("ROLE_MANAGER"))));
     }
