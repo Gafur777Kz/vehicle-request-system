@@ -1,5 +1,6 @@
 package kz.narxoz.vrs.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -13,17 +14,24 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
-// выписывает JWT после успешного логина
+// выписывает JWT после успешного логина. issuer и срок жизни - из application.yaml
 @Service
 public class TokenService {
 
-    public static final String ISSUER = "vehicle-request-system";
-    public static final Duration LIFETIME = Duration.ofMinutes(15);
-
     private final JwtEncoder encoder;
+    private final String issuer;
+    private final Duration lifetime;
 
-    public TokenService(JwtEncoder encoder) {
+    public TokenService(JwtEncoder encoder,
+                        @Value("${app.jwt.issuer}") String issuer,
+                        @Value("${app.jwt.lifetime}") Duration lifetime) {
         this.encoder = encoder;
+        this.issuer = issuer;
+        this.lifetime = lifetime;
+    }
+
+    public Duration lifetime() {
+        return lifetime;
     }
 
     public String issue(Authentication user) {
@@ -33,10 +41,10 @@ public class TokenService {
                 .map(a -> a.substring("ROLE_".length()))      // "MANAGER"
                 .toList();
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer(ISSUER)
+                .issuer(issuer)
                 .subject(user.getName())
                 .issuedAt(now)
-                .expiresAt(now.plus(LIFETIME))
+                .expiresAt(now.plus(lifetime))
                 .claim("roles", roles)
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();

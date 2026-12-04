@@ -10,15 +10,17 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+# порт можно поменять переменной PORT, по умолчанию 8080
 # Boot не показывает клиенту стектрейс и текст исключения
 server:
+  port: ${PORT:8080}
   error:
     include-stacktrace: never
     include-message: never
     include-binding-errors: never
     include-exception: false
 
-# наружу только health и info
+# наружу только health и info. env, metrics, heapdump -> 404
 management:
   endpoints:
     web:
@@ -34,6 +36,17 @@ management:
 info:
   app:
     name: Vehicle Request System
+
+# кто выдаёт токен и сколько он живёт. Секрет не здесь, а в dev/prod
+app:
+  jwt:
+    issuer: vehicle-request-system
+    lifetime: 15m
+
+# в каждой строке лога correlationId из MDC (его кладёт CorrelationFilter)
+logging:
+  pattern:
+    level: "%5p correlationId=%X{correlationId:-}"
 
 # в Swagger только те ответы, которые мы сами указали на методе
 springdoc:

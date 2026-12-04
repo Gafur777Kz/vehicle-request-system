@@ -70,8 +70,9 @@ public class VehicleRequestController {
     }
 
     // закрытое действие: согласовать SUBMITTED -> APPROVED, только MANAGER
+    // после commit уходит уведомление диспетчеру. Его сбой ответ не меняет: 503 и 422 здесь не бывает
     @PostMapping("/{id}/approve")
-    @ApiResponse(responseCode = "200", description = "статус APPROVED",
+    @ApiResponse(responseCode = "200", description = "статус APPROVED (повторный approve тоже 200, без второго уведомления)",
             content = @Content(schema = @Schema(implementation = VehicleRequestResponse.class)))
     @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
