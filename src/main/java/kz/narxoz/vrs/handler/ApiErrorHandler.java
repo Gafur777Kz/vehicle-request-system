@@ -1,6 +1,5 @@
 package kz.narxoz.vrs.handler;
 
-import jakarta.servlet.http.HttpServletRequest;
 import kz.narxoz.vrs.domain.DuplicateVehicleRequest;
 import kz.narxoz.vrs.domain.TransitionNotAllowed;
 import kz.narxoz.vrs.domain.VehicleRequestNotFound;
@@ -27,80 +26,80 @@ public class ApiErrorHandler {
 
     // 400: пустое поле или слишком длинное, например "purpose must not be blank"
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    ResponseEntity<ApiError> invalidBody(MethodArgumentNotValidException e, HttpServletRequest request) {
+    ResponseEntity<ApiError> invalidBody(MethodArgumentNotValidException e) {
         var field = e.getBindingResult().getFieldErrors().get(0);
-        return error(HttpStatus.BAD_REQUEST, "VALIDATION", field.getField() + " " + field.getDefaultMessage(), request);
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION", field.getField() + " " + field.getDefaultMessage());
     }
 
     // 400: в пути не UUID (например номер VR-1042 вместо id)
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    ResponseEntity<ApiError> badId(HttpServletRequest request) {
-        return error(HttpStatus.BAD_REQUEST, "VALIDATION", "id must be a UUID", request);
+    ResponseEntity<ApiError> badId() {
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION", "id must be a UUID");
     }
 
     // 400: тело не JSON
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    ResponseEntity<ApiError> notJson(HttpServletRequest request) {
-        return error(HttpStatus.BAD_REQUEST, "VALIDATION", "body must be JSON", request);
+    ResponseEntity<ApiError> notJson() {
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION", "body must be JSON");
     }
 
     // 404: UUID нормальный, но такой заявки нет
     @ExceptionHandler(VehicleRequestNotFound.class)
-    ResponseEntity<ApiError> notFound(HttpServletRequest request) {
-        return error(HttpStatus.NOT_FOUND, "NOT_FOUND", "vehicle request not found", request);
+    ResponseEntity<ApiError> notFound() {
+        return error(HttpStatus.NOT_FOUND, "NOT_FOUND", "vehicle request not found");
     }
 
     // 404: такого адреса нет (например закрытый /actuator/env)
     @ExceptionHandler(NoResourceFoundException.class)
-    ResponseEntity<ApiError> noPath(HttpServletRequest request) {
-        return error(HttpStatus.NOT_FOUND, "NOT_FOUND", "path not found", request);
+    ResponseEntity<ApiError> noPath() {
+        return error(HttpStatus.NOT_FOUND, "NOT_FOUND", "path not found");
     }
 
     // 409: номер заявки уже есть, первая заявка остаётся
     @ExceptionHandler(DuplicateVehicleRequest.class)
-    ResponseEntity<ApiError> duplicate(HttpServletRequest request) {
-        return error(HttpStatus.CONFLICT, "DUPLICATE", "vehicle request with this business key already exists", request);
+    ResponseEntity<ApiError> duplicate() {
+        return error(HttpStatus.CONFLICT, "DUPLICATE", "vehicle request with this business key already exists");
     }
 
     // 409: правило статусов запрещает переход, например согласовать DRAFT. Строка не меняется
     @ExceptionHandler(TransitionNotAllowed.class)
-    ResponseEntity<ApiError> badTransition(TransitionNotAllowed e, HttpServletRequest request) {
-        return error(HttpStatus.CONFLICT, "TRANSITION_NOT_ALLOWED", e.getMessage(), request);
+    ResponseEntity<ApiError> badTransition(TransitionNotAllowed e) {
+        return error(HttpStatus.CONFLICT, "TRANSITION_NOT_ALLOWED", e.getMessage());
     }
 
     // 401 на логине: неизвестный пользователь и неверный пароль - один и тот же ответ
     @ExceptionHandler(AuthenticationException.class)
-    ResponseEntity<ApiError> badLogin(HttpServletRequest request) {
-        return error(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "bad username or password", request);
+    ResponseEntity<ApiError> badLogin() {
+        return error(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "bad username or password");
     }
 
     // 403 от @PreAuthorize на сервисе (второй замок, если URL-правило забыли)
     @ExceptionHandler(AccessDeniedException.class)
-    ResponseEntity<ApiError> wrongRole(HttpServletRequest request) {
-        return error(HttpStatus.FORBIDDEN, "FORBIDDEN", "not allowed for your role", request);
+    ResponseEntity<ApiError> wrongRole() {
+        return error(HttpStatus.FORBIDDEN, "FORBIDDEN", "not allowed for your role");
     }
 
     // 405: например PUT, которого у нас нет
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    ResponseEntity<ApiError> wrongMethod(HttpServletRequest request) {
-        return error(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "method not allowed", request);
+    ResponseEntity<ApiError> wrongMethod() {
+        return error(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "method not allowed");
     }
 
     // 415: Content-Type не application/json
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
-    ResponseEntity<ApiError> wrongType(HttpServletRequest request) {
-        return error(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED", "content type must be application/json", request);
+    ResponseEntity<ApiError> wrongType() {
+        return error(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED", "content type must be application/json");
     }
 
     // 500: всё остальное. Текст исключения только в лог, клиенту нет
     @ExceptionHandler(Exception.class)
-    ResponseEntity<ApiError> unexpected(Exception e, HttpServletRequest request) {
-        ResponseEntity<ApiError> response = error(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL", "unexpected error", request);
-        log.error("unexpected error, correlationId={}", response.getBody().correlationId(), e);
-        return response;
+    ResponseEntity<ApiError> unexpected(Exception e) {
+        // correlationId попадает в строку лога из MDC (шаблон в application.yaml)
+        log.error("unexpected error", e);
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL", "unexpected error");
     }
 
-    private ResponseEntity<ApiError> error(HttpStatus status, String code, String message, HttpServletRequest request) {
-        return ResponseEntity.status(status).body(new ApiError(code, message, ApiError.correlationId(request)));
+    private ResponseEntity<ApiError> error(HttpStatus status, String code, String message) {
+        return ResponseEntity.status(status).body(new ApiError(code, message, ApiError.correlation()));
     }
 }

@@ -1,18 +1,13 @@
 package kz.narxoz.vrs.handler;
 
-import jakarta.servlet.http.HttpServletRequest;
-
-import java.util.UUID;
+import org.slf4j.MDC;
 
 // любое тело ошибки: только эти три поля
 public record ApiError(String code, String message, String correlationId) {
 
-    // берём X-Correlation-Id клиента, а если его нет - делаем новый
-    public static String correlationId(HttpServletRequest request) {
-        String id = request.getHeader("X-Correlation-Id");
-        if (id == null || id.isBlank()) {
-            return UUID.randomUUID().toString();
-        }
-        return id;
+    // id уже выбран в CorrelationFilter, здесь только читаем. "missing" = фильтр не сработал
+    public static String correlation() {
+        String id = MDC.get(CorrelationFilter.MDC_KEY);
+        return id == null || id.isBlank() ? "missing" : id;
     }
 }

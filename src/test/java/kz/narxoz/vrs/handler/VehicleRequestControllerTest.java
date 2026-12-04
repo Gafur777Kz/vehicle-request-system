@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // Lab 5: фильтры безопасности включены (SecurityConfig), поэтому каждый запрос идёт с токеном
 @WebMvcTest(VehicleRequestController.class)
 @ContextConfiguration(classes = Application.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, CorrelationFilter.class})
 class VehicleRequestControllerTest {
 
     private static final String URL = "/api/v1/vehicle-requests";

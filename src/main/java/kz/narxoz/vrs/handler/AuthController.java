@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// логин: проверяем имя и BCrypt-хеш, выдаём JWT на 15 минут
+// логин: проверяем имя и BCrypt-хеш, выдаём JWT (срок из application.yaml)
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
@@ -37,6 +37,6 @@ public class AuthController {
     public TokenResponse login(@Valid @RequestBody LoginRequest body) {
         Authentication user = auth.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(body.username(), body.password()));
-        return new TokenResponse(tokens.issue(user), "Bearer", TokenService.LIFETIME.toSeconds());
+        return new TokenResponse(tokens.issue(user), "Bearer", tokens.lifetime().toSeconds());
     }
 }

@@ -39,16 +39,18 @@ public class SecurityConfig {
         // 401: нет токена, он испорчен, чужая подпись, истёк или чужой iss
         AuthenticationEntryPoint noToken = (request, response, ex) ->
                 writeJson(response, 401, new ApiError("UNAUTHENTICATED", "valid token required",
-                        ApiError.correlationId(request)));
+                        ApiError.correlation()));
         // 403: токен хороший, но роль не та
         AccessDeniedHandler wrongRole = (request, response, ex) ->
                 writeJson(response, 403, new ApiError("FORBIDDEN", "not allowed for your role",
-                        ApiError.correlationId(request)));
+                        ApiError.correlation()));
 
         return http
                 .authorizeHttpRequests(rules -> rules
                         .requestMatchers(POST, "/api/v1/auth/login").permitAll()
-                        .requestMatchers(GET, "/actuator/health").permitAll()
+                        // наружу открыты только health и info (exposure в application.yaml),
+                        // остальные actuator-адреса просто не существуют -> 404
+                        .requestMatchers(GET, "/actuator/**").permitAll()
                         .requestMatchers(GET, "/", "/index.html", "/style.css", "/app.js", "/favicon.ico").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         // узкое правило выше широкого, иначе сотрудник смог бы согласовать

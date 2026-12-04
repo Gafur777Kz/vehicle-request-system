@@ -1,11 +1,21 @@
-# прод: всё из переменных окружения, секретов в git нет
+# прод: всё из переменных окружения, секретов и паролей в git нет
 spring:
   datasource:
     url: ${CSS_DB_URL}
     username: ${CSS_DB_USER}
     password: ${CSS_DB_PASSWORD}
+  # пользователи для таблицы users: имя и BCrypt-хеш, значений по умолчанию нет
+  flyway:
+    placeholders:
+      employeelogin: ${CSS_EMPLOYEE_LOGIN}
+      employeehash: ${CSS_EMPLOYEE_HASH}
+      managerlogin: ${CSS_MANAGER_LOGIN}
+      managerhash: ${CSS_MANAGER_HASH}
 
-# ключ JWT только из переменной окружения, значения по умолчанию нет
 app:
+  downstream:
+    base-url: ${APP_DOWNSTREAM_BASEURL}
+    timeout: 2s
+  # ключ JWT только из переменной окружения, значения по умолчанию нет
   jwt:
     secret: ${CSS_JWT_SECRET}

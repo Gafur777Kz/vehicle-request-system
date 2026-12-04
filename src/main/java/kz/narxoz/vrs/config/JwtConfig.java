@@ -33,13 +33,13 @@ public class JwtConfig {
         return new NimbusJwtEncoder(new ImmutableSecret<>(key));
     }
 
-    // проверяет подпись HS256, срок (exp) и что iss = vehicle-request-system
+    // проверяет подпись HS256, срок (exp) и что iss = app.jwt.issuer
     @Bean
-    public JwtDecoder jwtDecoder(SecretKey key) {
+    public JwtDecoder jwtDecoder(SecretKey key, @Value("${app.jwt.issuer}") String issuer) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(TokenService.ISSUER));
+        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer));
         return decoder;
     }
 }
