@@ -129,15 +129,34 @@ docker run --rm -p 8080:8080 `
 
 После запуска `http://localhost:8080/actuator/health` отвечает 200 `{"status":"UP"}`, а `http://localhost:8080/actuator/env` отвечает 404.
 
-## GitHub Actions
+## GitHub Actions (CI и CD)
 
-Файл `.github/workflows/ci.yml` на каждый push и pull request поднимает PostgreSQL 16 и запускает `mvn -B -ntp verify`. Деплоя нет, образ никуда не загружается, публичного адреса нет.
+В файле `.github/workflows/ci.yml` две задачи.
+
+`verify` — это CI. На каждый push и pull request GitHub поднимает PostgreSQL 16 и запускает `mvn -B -ntp verify`, то есть все тесты, на профиле `dev`. Красный verify значит, что мержить нельзя.
+
+`deploy` — это CD. Он запускается только после зелёного `verify` и только при push в `main`. Он отправляет POST на deploy hook Render, и Render собирает и запускает новую версию. На pull request и на красном `main` deploy пропускается, и на Render остаётся старая версия. Адрес hook хранится в секрете GitHub `RENDER_DEPLOY_HOOK`, в коде его нет. Auto-deploy на Render выключен, поэтому этот job — единственный способ выкатить новую версию.
 
 Зелёный запуск: https://github.com/Gafur777Kz/vehicle-request-system/actions/runs/47381238297
 
+## Render (бесплатный сервер)
+
+Публичный адрес: https://vehicle-request-system.onrender.com
+
+- `https://vehicle-request-system.onrender.com/actuator/health` → 200 `{"status":"UP"}`
+- `https://vehicle-request-system.onrender.com/actuator/env` → 404
+
+На Render два ресурса: бесплатная база PostgreSQL и веб-сервис, который собирается из нашего `Dockerfile` (runtime Docker, ветка `main`, health check `/actuator/health`).
+
+**База создана: 10.12.2026 (бесплатная база удалится примерно 09.01.2027).** Бесплатная база на Render удаляется через 30 дней вместе со всеми строками, поэтому перед защитой её нужно пересоздать. Реальных ИИН и личных данных в ней нет.
+
+Переменные окружения заданы в панели Render, в git только их имена: `SPRING_PROFILES_ACTIVE=prod`, `CSS_DB_URL` (внутренний адрес базы в формате `jdbc:postgresql://dpg-...:5432/...`), `CSS_DB_USER`, `CSS_DB_PASSWORD`, `CSS_JWT_SECRET`, `APP_DOWNSTREAM_BASEURL`, `CSS_EMPLOYEE_LOGIN`, `CSS_EMPLOYEE_HASH`, `CSS_MANAGER_LOGIN`, `CSS_MANAGER_HASH`. `PORT` задаёт сам Render, приложение читает его через `server.port: ${PORT:8080}`.
+
+Ограничения бесплатного тарифа: сервис засыпает после 15 минут без запросов, и первый запрос после этого ждёт около минуты. Перед показом нужно один раз открыть адрес, чтобы его разбудить.
+
 ## Заморозка
 
-После того как контейнер на ноутбуке отвечает health 200, а Actions зелёный, проект заморожен. До защиты делаем только исправления ошибок. Что вошло в проект, написано в `CHANGELOG.md`.
+После того как публичный адрес на Render отвечает health 200, а Actions зелёный, проект заморожен. До защиты делаем только исправления ошибок, README, диаграмму и CHANGELOG. Что вошло в проект, написано в `CHANGELOG.md`.
 
 ## Как запустить на ноутбуке
 
