@@ -12,4 +12,5 @@
 ## After the freeze (asked by the teacher)
 - Database moved from Render to Neon (PostgreSQL 16, Frankfurt), created 12.12.2026
 - Temporary password: Flyway V3, login gives 403 PASSWORD_CHANGE_REQUIRED, POST /api/v1/auth/change-password writes a new BCrypt hash
+- Flyway V4: five more employees, names from CSS_EXTRA_EMPLOYEES, temporary password on first login
 - New page design: approve button only for MANAGER, server response panel at the bottom right
