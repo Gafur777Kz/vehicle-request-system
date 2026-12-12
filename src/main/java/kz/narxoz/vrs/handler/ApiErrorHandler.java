@@ -1,5 +1,6 @@
 package kz.narxoz.vrs.handler;
 
+import kz.narxoz.vrs.config.PasswordChangeRequired;
 import kz.narxoz.vrs.domain.DuplicateVehicleRequest;
 import kz.narxoz.vrs.domain.TransitionNotAllowed;
 import kz.narxoz.vrs.domain.VehicleRequestNotFound;
@@ -71,6 +72,12 @@ public class ApiErrorHandler {
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<ApiError> badLogin() {
         return error(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "bad username or password");
+    }
+
+    // 403 на логине: пароль верный, но временный. Токен не выдаём, сначала смена пароля
+    @ExceptionHandler(PasswordChangeRequired.class)
+    ResponseEntity<ApiError> temporaryPassword(PasswordChangeRequired e) {
+        return error(HttpStatus.FORBIDDEN, "PASSWORD_CHANGE_REQUIRED", e.getMessage());
     }
 
     // 403 от @PreAuthorize на сервисе (второй замок, если URL-правило забыли)

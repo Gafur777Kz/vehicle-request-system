@@ -48,6 +48,8 @@ public class SecurityConfig {
         return http
                 .authorizeHttpRequests(rules -> rules
                         .requestMatchers(POST, "/api/v1/auth/login").permitAll()
+                        // смена временного пароля: токена ещё нет, личность проверяем старым паролем
+                        .requestMatchers(POST, "/api/v1/auth/change-password").permitAll()
                         // наружу открыты только health и info (exposure в application.yaml),
                         // остальные actuator-адреса просто не существуют -> 404
                         .requestMatchers(GET, "/actuator/**").permitAll()
