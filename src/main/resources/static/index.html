@@ -7,78 +7,114 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-    <div class="brand">
-        <div class="sign"><span>VRS</span></div>
-        <div>
-            <h1>Vehicle Request System</h1>
-            <p>Company car requests: an employee asks, a manager approves.</p>
+<header class="topbar">
+    <div class="topbar-inner">
+        <div class="logo">
+            <span class="logo-mark">VR</span>
+            <span class="logo-text">Vehicle Request System</span>
+        </div>
+        <div class="user hidden" id="user-box">
+            <div class="user-info">
+                <span class="user-name" id="me-name"></span>
+                <span class="user-meta"><span id="me-role" class="role"></span> · session <span id="me-expires"></span></span>
+            </div>
+            <button id="logout" class="btn btn-light">Log out</button>
         </div>
     </div>
-    <div class="road"></div>
 </header>
 
-<main>
-    <aside>
-        <section class="ticket" id="login-card">
-            <h2>Driver's pass</h2>
+<main class="page">
+
+    <!-- до входа: что это за система, роли, вход и смена временного пароля -->
+    <section id="guest-view" class="guest">
+        <div class="intro">
+            <h1>Company car requests</h1>
+            <p class="lead">An employee creates a trip request and sends it for approval.
+                A manager approves it, and the dispatcher assigns a car.</p>
+
+            <h3>Roles</h3>
+            <ul class="roles-list">
+                <li><span class="tag">EMPLOYEE</span> create, read and submit requests</li>
+                <li><span class="tag tag-dark">MANAGER</span> everything above and approve</li>
+            </ul>
+
+            <div class="note">
+                <b>Dev-only users:</b> <code>employee</code>, <code>manager</code><br>
+                The first login uses a temporary password. After it you set your own password.
+            </div>
+        </div>
+
+        <div class="card auth-card">
             <form id="login-form">
+                <h2>Sign in</h2>
                 <label>Username <input id="username" autocomplete="username" required></label>
                 <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
-                <button type="submit">Log in</button>
+                <button type="submit" class="btn btn-primary">Sign in</button>
+                <p class="form-msg" id="login-msg"></p>
+                <a href="#" id="show-change" class="link">Change password</a>
             </form>
-        </section>
 
-        <section class="ticket hidden" id="session-card">
-            <h2>On duty</h2>
-            <p class="who"><span id="me-name"></span></p>
-            <p>Role: <b id="me-role"></b></p>
-            <p>Pass valid for: <b id="me-expires"></b></p>
-            <button id="logout" class="ghost">Log out</button>
-        </section>
-
-        <section class="ticket roles">
-            <h2>Roles</h2>
-            <p><span class="badge">EMPLOYEE</span> create, read, submit</p>
-            <p><span class="badge orange">MANAGER</span> all of that + approve</p>
-        </section>
-    </aside>
-
-    <div class="content">
-        <section class="ticket">
-            <h2>New trip request</h2>
-            <form id="create-form" class="row">
-                <input id="business-key" placeholder="Number, e.g. VR-5001" required>
-                <input id="purpose" placeholder="Purpose, e.g. Trip to the airport" maxlength="120" required>
-                <button type="submit">Create</button>
+            <form id="change-form" class="hidden">
+                <h2>Set a new password</h2>
+                <p class="muted">Your password is temporary. Choose a new one to continue.</p>
+                <label>Username <input id="ch-username" autocomplete="username" required></label>
+                <label>Current password <input id="ch-old" type="password" autocomplete="current-password" required></label>
+                <label>New password <input id="ch-new" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+                <label>Repeat new password <input id="ch-repeat" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+                <button type="submit" class="btn btn-primary">Save password</button>
+                <p class="form-msg" id="change-msg"></p>
+                <a href="#" id="show-login" class="link">Back to sign in</a>
             </form>
-        </section>
+        </div>
+    </section>
 
-        <section class="ticket">
-            <h2>Request route</h2>
-            <ol class="route" id="route">
+    <!-- после входа: создание заявки и работа с ней -->
+    <section id="app-view" class="workspace hidden">
+        <div class="card">
+            <h2>New request</h2>
+            <form id="create-form" class="stack">
+                <label>Request number <input id="business-key" placeholder="VR-5001" required></label>
+                <label>Purpose of the trip <input id="purpose" placeholder="Trip to the airport" maxlength="120" required></label>
+                <button type="submit" class="btn btn-primary">Create request</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>Request</h2>
+            <label>Request id (UUID)
+                <input id="request-id" placeholder="Filled in after you create a request">
+            </label>
+
+            <div class="details" id="details">
+                <div><span class="muted">Number</span><b id="d-key">—</b></div>
+                <div><span class="muted">Purpose</span><b id="d-purpose">—</b></div>
+                <div><span class="muted">Status</span><span id="d-status" class="status">—</span></div>
+            </div>
+
+            <ol class="steps" id="steps">
                 <li data-status="DRAFT">Draft</li>
                 <li data-status="SUBMITTED">Submitted</li>
                 <li data-status="APPROVED">Approved</li>
             </ol>
-            <div class="row">
-                <input id="request-id" placeholder="Request id (UUID), filled after Create">
-            </div>
-            <div class="row">
-                <button id="read" class="ghost">Read</button>
-                <button id="submit">Submit</button>
-                <button id="approve" class="orange">Approve - MANAGER only</button>
-            </div>
-        </section>
 
-        <section class="ticket">
-            <h2>Dispatcher log</h2>
-            <div id="result" class="result">No calls yet.</div>
-        </section>
-    </div>
+            <div class="actions">
+                <button id="read" class="btn btn-light">Refresh</button>
+                <button id="submit" class="btn btn-light">Submit for approval</button>
+                <!-- кнопку видит только MANAGER; сервер всё равно проверяет роль сам -->
+                <button id="approve" class="btn btn-primary hidden">Approve</button>
+            </div>
+        </div>
+    </section>
 </main>
 
-<footer>CSS-3008 · Lab 5 · token is kept only in memory and never shown</footer>
+<!-- ответ сервера: справа внизу, можно свернуть -->
+<aside class="response" id="response">
+    <div class="response-head" id="response-toggle">
+        <span>Server response</span>
+        <span id="response-code" class="code-pill">—</span>
+    </div>
+    <pre class="response-body" id="result">No calls yet.</pre>
+</aside>
 
 <script src="app.js"></script>
 </body>

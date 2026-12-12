@@ -3,6 +3,7 @@ package kz.narxoz.vrs.config;
 import com.jayway.jsonpath.JsonPath;
 import kz.narxoz.vrs.client.DownstreamProperties;
 import kz.narxoz.vrs.persistence.VehicleRequestJpa;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -41,6 +42,12 @@ class PlatformTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    // учебные пароли из dev считаются уже сменёнными, временный пароль проверяет PasswordChangeTest
+    @BeforeEach
+    void passwordsAlreadyChanged() {
+        jdbc.update("UPDATE users SET must_change_password = false");
+    }
 
     // настоящий логин: POST /api/v1/auth/login -> "Bearer eyJ..."
     private String bearer(String username, String password) throws Exception {
