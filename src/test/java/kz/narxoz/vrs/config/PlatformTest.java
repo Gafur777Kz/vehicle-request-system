@@ -82,14 +82,25 @@ class PlatformTest {
         mvc.perform(get("/actuator/heapdump")).andExpect(status().isNotFound());
     }
 
-    // пользователи в таблице users (Flyway V2): два, и пароль только BCrypt-хешем
+    // пользователи в таблице users (Flyway V2 и V4): 6 сотрудников и 1 руководитель, пароль только BCrypt-хешем
     @Test
     void usersTableKeepsOnlyHashes() {
-        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM users", Integer.class));
+        assertEquals(7, jdbc.queryForObject("SELECT count(*) FROM users", Integer.class));
+        assertEquals(6, jdbc.queryForObject("SELECT count(*) FROM users WHERE role = 'EMPLOYEE'", Integer.class));
         assertEquals(0, jdbc.queryForObject(
                 "SELECT count(*) FROM users WHERE password_hash NOT LIKE '{bcrypt}%'", Integer.class));
         assertEquals("MANAGER", jdbc.queryForObject(
                 "SELECT role FROM users WHERE username = 'manager'", String.class));
+    }
+
+    // сотрудник из V4 входит и работает так же, как employee
+    @Test
+    void extraEmployeeCanLogIn() throws Exception {
+        String token = bearer("employee4", "employee-dev");
+        mvc.perform(get("/api/me").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("employee4"))
+                .andExpect(jsonPath("$.authorities[0]").value("ROLE_EMPLOYEE"));
     }
 
     // неизвестный пользователь и неверный пароль - один и тот же 401

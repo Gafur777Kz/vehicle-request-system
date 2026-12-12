@@ -55,6 +55,8 @@
 
 Миграция `V3__temporary_password.sql` добавляет в `users` колонку `must_change_password`. Пароль, который выдали пользователю, временный: пока флаг `true`, вход не выдаёт токен. V1 и V2 мы не меняли.
 
+Миграция `V4__more_employees.sql` добавляет ещё сотрудников, всего их 6 и один руководитель. Их имена не записаны в SQL: они приходят одной строкой через запятую. На ноутбуке это `employee2,employee3,employee4,employee5,employee6` из `application-dev.yaml`, на сервере переменная `CSS_EXTRA_EMPLOYEES`. Временный пароль у них тот же, что у `employee`, и при первом входе каждый меняет его на свой. V2 мы не трогали, потому что она уже применена: Flyway сравнивает контрольную сумму и не запустит приложение, если старый файл изменили.
+
 `VehicleRequestJpaTest` проверяет откат: если в одной транзакции второй insert падает, не сохраняется ничего. А если вторая заявка с тем же номером приходит отдельно, первая остаётся.
 
 ## REST API
@@ -83,7 +85,7 @@ Swagger открывается по адресу `http://localhost:8080/swagger-
 
 Согласование — закрытое действие: его может сделать только `MANAGER`.
 
-Учебные пользователи на ноутбуке: `employee` с паролем `employee-dev` и `manager` с паролем `manager-dev`. Это временные пароли.
+Учебные пользователи на ноутбуке: `employee` и `employee2` … `employee6` с паролем `employee-dev`, `manager` с паролем `manager-dev`. Это временные пароли.
 
 ### Временный пароль
 
@@ -168,6 +170,7 @@ docker run --rm -p 8080:8080 `
   -e 'CSS_EMPLOYEE_HASH={bcrypt}$2a$10$x/Iq8p/J0wRZcWc.1lpvUer8ZDr1hB21zZoHSCHfi8HcljLzMFbIu' `
   -e CSS_MANAGER_LOGIN=manager `
   -e 'CSS_MANAGER_HASH={bcrypt}$2a$10$RLeVBN//CT0GKeXXVhzQbOKV4JYJHesjnJ4uS7oo/L5q7t/tnzz7u' `
+  -e CSS_EXTRA_EMPLOYEES=employee2,employee3,employee4,employee5,employee6 `
   vehicle-request-system:local
 ```
 
@@ -196,7 +199,7 @@ docker run --rm -p 8080:8080 `
 
 База PostgreSQL 16 вынесена отдельно, на Neon (регион Frankfurt, как и Render). **База создана: 12.12.2026.** Бесплатная база на Neon не удаляется через 30 дней, как было на Render. Таблицы в ней создал Flyway при первом запуске. Реальных ИИН и личных данных в ней нет.
 
-Переменные окружения заданы в панели Render, в git только их имена: `SPRING_PROFILES_ACTIVE=prod`, `CSS_DB_URL` (адрес Neon в формате `jdbc:postgresql://...neon.tech:5432/neondb?sslmode=require`, без пароля), `CSS_DB_USER`, `CSS_DB_PASSWORD`, `CSS_JWT_SECRET`, `APP_DOWNSTREAM_BASEURL`, `CSS_EMPLOYEE_LOGIN`, `CSS_EMPLOYEE_HASH`, `CSS_MANAGER_LOGIN`, `CSS_MANAGER_HASH`. `PORT` задаёт сам Render, приложение читает его через `server.port: ${PORT:8080}`.
+Переменные окружения заданы в панели Render, в git только их имена: `SPRING_PROFILES_ACTIVE=prod`, `CSS_DB_URL` (адрес Neon в формате `jdbc:postgresql://...neon.tech:5432/neondb?sslmode=require`, без пароля), `CSS_DB_USER`, `CSS_DB_PASSWORD`, `CSS_JWT_SECRET`, `APP_DOWNSTREAM_BASEURL`, `CSS_EMPLOYEE_LOGIN`, `CSS_EMPLOYEE_HASH`, `CSS_MANAGER_LOGIN`, `CSS_MANAGER_HASH`, `CSS_EXTRA_EMPLOYEES` (имена остальных сотрудников через запятую). `PORT` задаёт сам Render, приложение читает его через `server.port: ${PORT:8080}`.
 
 Ограничения бесплатных тарифов: сервис на Render засыпает после 15 минут без запросов, первый запрос после этого ждёт около минуты. База на Neon тоже засыпает через 5 минут и просыпается за пару секунд. Перед показом нужно один раз открыть адрес, чтобы его разбудить.
 

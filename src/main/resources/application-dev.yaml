@@ -14,6 +14,8 @@ spring:
       employeehash: "{bcrypt}$2a$10$x/Iq8p/J0wRZcWc.1lpvUer8ZDr1hB21zZoHSCHfi8HcljLzMFbIu"
       managerlogin: manager
       managerhash: "{bcrypt}$2a$10$RLeVBN//CT0GKeXXVhzQbOKV4JYJHesjnJ4uS7oo/L5q7t/tnzz7u"
+      # ещё сотрудники для V4, временный пароль как у employee (employee-dev)
+      extraemployees: employee2,employee3,employee4,employee5,employee6
 
 app:
   # сервис диспетчера, ему уходит уведомление после согласования

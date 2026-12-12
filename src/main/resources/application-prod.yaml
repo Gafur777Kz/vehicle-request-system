@@ -11,6 +11,8 @@ spring:
       employeehash: ${CSS_EMPLOYEE_HASH}
       managerlogin: ${CSS_MANAGER_LOGIN}
       managerhash: ${CSS_MANAGER_HASH}
+      # имена через запятую, например aidar,dana,arman
+      extraemployees: ${CSS_EXTRA_EMPLOYEES}
 
 app:
   downstream:
